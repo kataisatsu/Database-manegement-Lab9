@@ -1,0 +1,296 @@
+mysql> SELECT @@autocommit, @@transaction_isolation;
++--------------+-------------------------+
+| @@autocommit | @@transaction_isolation |
++--------------+-------------------------+
+|            1 | REPEATABLE-READ         |
++--------------+-------------------------+
+1 row in set (0.00 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> INSERT INTO Reservation (resId, submissionTS, plannedStart, plannedEnd, purpose, status, madeByPid, projectCode, approverPid) VALUES (9, CURRENT_TIMESTAMP, '2026-12-15 09:00:00', '2026-12-17 18:00:00', 'Benchmark runs', 'Pending', 2, 'P1', NULL);
+Query OK, 1 row affected (0.00 sec)
+
+mysql> INSERT INTO Reserves (resId, serialNo) VALUES (9, 'U3');
+Query OK, 1 row affected (0.00 sec)
+
+mysql> INSERT INTO Reserves (resId, serialNo) VALUES (9, 'U99');
+ERROR 1452 (23000): Cannot add or update a child row: a foreign key constraint fails (`lab`.`reserves`, CONSTRAINT `reserves_ibfk_2` FOREIGN KEY (`serialNo`) REFERENCES `equipmentunit` (`serialNo`))
+mysql> SELECT COUNT(*) FROM Reservation WHERE resId = 9;
++----------+
+| COUNT(*) |
++----------+
+|        1 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> SELECT COUNT(*) FROM Reserves
+    -> WHERE resId = 9;
++----------+
+| COUNT(*) |
++----------+
+|        1 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> rollback;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> SELECT COUNT(*) FROM Reservation WHERE resId = 9;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> SELECT COUNT(*) FROM Reserves
+    -> WHERE resId = 9;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> INSERT INTO Reservation (resId, submissionTS, plannedStart, plannedEnd, purpose, status, madeByPid, projectCode, approverPid) VALUES (9, CURRENT_TIMESTAMP, '2026-12-15 09:00:00', '2026-12-17 18:00:00', 'Benchmark runs', 'Pending', 2, 'P1', NULL);
+Query OK, 1 row affected (0.00 sec)
+
+mysql> INSERT INTO Reserves (resId, serialNo) VALUES (9, 'U3');
+Query OK, 1 row affected (0.00 sec)
+
+mysql> INSERT INTO Reserves (resId, serialNo) VALUES (9, 'U7');
+Query OK, 1 row affected (0.00 sec)
+
+mysql> commit;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> SELECT COUNT(*) FROM Reservation WHERE resId = 9;
++----------+
+| COUNT(*) |
++----------+
+|        1 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> SELECT COUNT(*) FROM Reserves
+    -> WHERE resId = 9;
++----------+
+| COUNT(*) |
++----------+
+|        2 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> INSERT INTO Consumes (resId, labId, consId, quantityUsed)
+    -> VALUES (6, 1, 1, 5.00);
+Query OK, 1 row affected (0.00 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> ROLLBACK;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> SELECT COUNT(*) FROM Consumes
+    -> WHERE resId = 6 AND labId = 1 AND consId = 1;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> SHOW TRIGGERS WHERE 'Table' = 'Consumes';
+Empty set (0.02 sec)
+
+mysql> SHOW TRIGGERS FROM lab;
++-----------------------+--------+-------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-----------------------------------------------------------------------------------------------------------------------+----------------+----------------------+----------------------+--------------------+
+| Trigger               | Event  | Table       | Statement                                                                                                                                                                | Timing | Created                | sql_mode                                                                                                              | Definer        | character_set_client | collation_connection | Database Collation |
++-----------------------+--------+-------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-----------------------------------------------------------------------------------------------------------------------+----------------+----------------------+----------------------+--------------------+
+| trg_reservation_dates | INSERT | reservation | BEGIN
+    IF NEW.plannedEnd <= NEW.plannedStart THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'plannedEnd must be after plannedStart';
+    END IF;
+END | BEFORE | 2026-12-12 17:29:46.98 | ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION | root@localhost | cp850                | cp850_general_ci     | utf8mb4_0900_ai_ci |
++-----------------------+--------+-------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-----------------------------------------------------------------------------------------------------------------------+----------------+----------------------+----------------------+--------------------+
+1 row in set (0.01 sec)
+
+mysql> DELIMITER //
+mysql> 
+mysql> CREATE TRIGGER trg_consumes_before_insert
+    -> BEFORE INSERT ON Consumes
+    -> FOR EACH ROW
+    -> BEGIN
+    ->     DECLARE v_quantity DECIMAL(12,2);
+    -> 
+    ->     IF NEW.quantityUsed <= 0 THEN
+    ->         SIGNAL SQLSTATE '45000'
+    ->         SET MESSAGE_TEXT = 'Quantity used must be positive';
+    ->     END IF;
+    -> 
+    ->     IF NOT EXISTS (
+    ->         SELECT 1
+    ->         FROM Stocks
+    ->         WHERE labId = NEW.labId
+    ->         AND consId = NEW.consId
+    ->     ) THEN
+    ->         SIGNAL SQLSTATE '45000'
+    ->         SET MESSAGE_TEXT = 'Stock does not exist';
+    ->     END IF;
+    -> 
+    ->     SELECT quantityOnHand
+    ->     INTO v_quantity
+    ->     FROM Stocks
+    ->     WHERE labId = NEW.labId
+    ->     AND consId = NEW.consId;
+    -> 
+    ->     IF NEW.quantityUsed > v_quantity THEN
+    ->         SIGNAL SQLSTATE '45000'
+    ->         SET MESSAGE_TEXT = 'Insufficient stock';
+    ->     END IF;
+    -> END//
+Query OK, 0 rows affected (0.03 sec)
+
+mysql> 
+mysql> DELIMITER ;
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> INSERT INTO Consumes (resId, labId, consId, quantityUsed)
+    -> VALUES (6, 1, 1, 5.00);
+Query OK, 1 row affected (0.01 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> ROLLBACK;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> SELECT COUNT(*) FROM Consumes
+    -> WHERE resId = 6 AND labId = 1 AND consId = 1;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> DELIMITER //
+mysql> 
+mysql> CREATE TRIGGER trg_consumes_after_insert
+    -> AFTER INSERT ON Consumes
+    -> FOR EACH ROW
+    -> BEGIN
+    ->     UPDATE Stocks
+    ->     SET quantityOnHand = quantityOnHand - NEW.quantityUsed
+    ->     WHERE labId = NEW.labId
+    ->     AND consId = NEW.consId;
+    -> END//
+Query OK, 0 rows affected (0.03 sec)
+
+mysql> 
+mysql> DELIMITER ;
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> INSERT INTO Consumes (resId, labId, consId, quantityUsed)
+    -> VALUES (6, 1, 1, 5.00);
+Query OK, 1 row affected (0.01 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          70.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> ROLLBACK;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> SELECT COUNT(*) FROM Consumes
+    -> WHERE resId = 6 AND labId = 1 AND consId = 1;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+1 row in set (0.00 sec)
+
+mysql> notee;

@@ -1,0 +1,74 @@
+mysql> use lab;
+Database changed
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.01 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          75.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> commit;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> SELECT quantityOnHand FROM Stocks
+    -> WHERE labId = 1 AND consId = 1;
++----------------+
+| quantityOnHand |
++----------------+
+|          70.00 |
++----------------+
+1 row in set (0.00 sec)
+
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> SELECT resId, status FROM Reservation
+    -> WHERE resId = 9
+    -> FOR UPDATE;
+ERROR 1205 (HY000): Lock wait timeout exceeded; try restarting transaction
+mysql> START TRANSACTION;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> SELECT resId, status FROM Reservation
+    -> WHERE resId = 9
+    -> FOR UPDATE;
++-------+---------+
+| resId | status  |
++-------+---------+
+|     9 | pending |
++-------+---------+
+1 row in set (8.84 sec)
+
+mysql> UPDATE Reservation
+    -> SET status = 'Approved', approverPid = 3
+    -> WHERE resId = 9;
+Query OK, 1 row affected (0.01 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+mysql> COMMIT;
+Query OK, 0 rows affected (0.01 sec)
+
+mysql> notee;
